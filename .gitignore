@@ -4,3 +4,7 @@ personal.muttrc
 *.pyc
 accounts/
 *mailsynclastrun
+.mbsyncrc
+.msmtprc
+.netrc
+.password-store/

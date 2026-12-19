@@ -116,6 +116,8 @@ Run `.github/workflows/shell-analysis.yml` manually after shell changes.
 Keep its file list aligned with the shipped scripts.
 Verify the ShellCheck archive checksum when updating the tool. Only the
 analysis job needs security event write access for SARIF uploads.
+Keep local mail credentials and password stores
+out of version control. Test ignore rules with synthetic file names.
 
 ## GitHub Actions pin maintenance
 
