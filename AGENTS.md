@@ -104,6 +104,11 @@ Load the relevant skill before changing a subsystem:
 - [mailsync-and-scheduling](.agents/skills/mailsync-and-scheduling/SKILL.md)
 - [manual-pages-and-install-tests](.agents/skills/manual-pages-and-install-tests/SKILL.md)
 
+## Security maintenance
+
+Keep the private report link in `.github/SECURITY.md` and the issue chooser
+aligned. Verify private reporting in GitHub before changing either link.
+
 ## GitHub Actions pin maintenance
 
 `.github/workflows/agent-knowledge-validation.yml` pins every external action
