@@ -9,3 +9,4 @@ tls on
 tls_trust_file	"$sslcert"
 logfile "$msmtplog"
 $tlsline
+# mw-end $fulladdr

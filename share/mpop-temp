@@ -8,3 +8,4 @@ port $iport
 timeout 10
 delivery maildir "$maildir/$fulladdr/INBOX"
 passwordeval "pass $passprefix$fulladdr"
+# mw-end $fulladdr

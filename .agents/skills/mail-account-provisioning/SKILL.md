@@ -30,6 +30,8 @@ parts of `mw.1`, `README.md`, and the zsh completion.
    - Delete: resolve the exact account, remove mbsync/msmtp/mpop blocks, the
      account muttrc and its `source`/macro lines, the imapnotify YAML, the
      cached headers/bodies, and the `pass` entry (including a `-P` prefix).
+     Keep the msmtp and mpop templates synchronized with delete_block.
+     Cover adjacent profiles and legacy files in `tests/delete-block.sh`.
    - Reorder: parse the generated `iN` macros, edit the temp file, validate
      unique digits 1-9 and exactly the original accounts. Stage the complete
      result through rewrite. Check invalid edits with `sh tests/reorder.sh`.

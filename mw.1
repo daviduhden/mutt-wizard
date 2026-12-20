@@ -28,7 +28,9 @@ list all email accounts configured by mutt-wizard
 pick an already configured account and remove its configuration
 .TP
 .B -D your@email.com
-remove a configured account without confirmation
+remove a configured account without confirmation.
+Modified msmtp or mpop blocks that no longer match the generated layout
+can require manual review before removal.
 .TP
 .B -y your@email.com
 download and upload mail for an email account. Deprecated: use

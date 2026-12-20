@@ -167,6 +167,9 @@ mail is read with `neomutt`.
 - `mw -l` — list existing accounts
 - `mw -d` — choose an account to delete
 - `mw -D your@email.com` — delete account settings without confirmation
+  New msmtp and mpop blocks end with `# mw-end address`. Deletion also
+  recognizes the previous generated layout. If a custom block is ambiguous,
+  review it before retrying.
 - `mw -t 30` — toggle automatic mailsync to every 30 minutes
 - `mw -T` — toggle mailsync without specifying minutes (default is 10)
 - `mw -r` — reorder account shortcuts using unique digits 1-9. Keep each account exactly once.

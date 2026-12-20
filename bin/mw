@@ -178,31 +178,45 @@ rewrite() {
 	fi
 }
 
-# delete_block FILE STARTLINE
-# Delete everything from the line exactly equal to STARTLINE up to the next
-# blank line (which is consumed) or the next "account ..." line (which is
-# kept). Used for msmtp/mpop account blocks; awk is used because sed BRE has
-# no portable alternation ("\|" is a GNU extension unavailable on OpenBSD).
+# Match the exact directive order emitted by each template. Older
+# configurations lack the end marker and can have adjacent accounts.
 delete_block() {
-	file="$1"
-	start="$2"
+	[ -f "$1" ] || return 0
 	# shellcheck disable=SC2016
-	# ($0/$1 refer to awk fields, not shell parameters)
-	# Blank lines inside a block are skipped; a following account directive
-	# starts the next block, while any other non-blank line is treated as a
-	# global setting and preserved.
-	rewrite "$file" awk -v start="$start" '
-		$0 == start { skip = 1; blanks = 0; next }
-		skip && /^account[[:space:]]/ {
-			skip = 0; blanks = 0; print; next
+	rewrite "$1" awk -v address="$fulladdr" -v kind="$2" '
+		BEGIN {
+			if (kind == "msmtp")
+				layout = "host port from user passwordeval auth tls tls_trust_file logfile tls_starttls"
+			else
+				layout = "tls tls_starttls tls_trust_file user host port timeout delivery passwordeval"
+			n = split(layout, fields)
 		}
-		skip && /^[[:space:]]*$/ { blanks++; next }
-		skip {
-			for (i = 0; i < blanks; i++) print ""
-			blanks = 0; skip = 0
+		done {
+			done = 0
+			if ($0 == "# mw-end " address) next
+			if ($0 ~ /^# mw-end /) exit 1
+			if ($0 !~ /^[[:space:]]*(#|$|account[[:space:]]|defaults[[:space:]]*$)/)
+				exit 1
 		}
-		!skip { print }
-	'
+		pos {
+			if ($0 == "# tls_starttls" && fields[pos] == "tls_starttls") {
+				# SMTP submission keeps STARTTLS at its default.
+			} else if ($1 != fields[pos] || NF < 2) exit 1
+			if ($1 == "from" && $2 != address) exit 1
+			if (++pos > n) { pos = 0; done = 1 }
+			next
+		}
+		$1 == "account" && $2 == address {
+			if (seen++ || $0 != "account " address) exit 1
+			pos = 1
+			next
+		}
+		{ print }
+		END { if (pos) exit 1 }
+	' || {
+		echo "Could not safely remove the $2 account block. Review $1." >&2
+		return 1
+	}
 }
 
 # isync/mbsync >= 1.4.0 requires "Far/Near" rather than "Master/Slave".
@@ -443,6 +457,9 @@ delete() {
 	validpassprefix "$passprefix" ||
 		{ echo "Invalid pass prefix in the account file." >&2; return 1; }
 
+	delete_block "$msmtprc" msmtp || return 1
+	delete_block "$mpoprc" mpop || return 1
+
 	# The header/body cache is keyed by the address with "@" replaced by "_"
 	# (see getprofiles()), not by the raw address, so compute it here too.
 	safename="$(echo "$fulladdr" | sed 's/@/_/g')"
@@ -465,8 +482,7 @@ delete() {
 		next="${next#* }"
 		[ -n "$next" ] && echo "source $accdir/$next.muttrc" >>"$muttrc"
 	fi
-	[ -f "$msmtprc" ] && delete_block "$msmtprc" "account $fulladdr"
-	[ -f "$mpoprc" ] && delete_block "$mpoprc" "account $fulladdr"
+
 	rm -f "$imapnotify/$fulladdr.yaml"
 	pass rm -f "$passprefix$fulladdr" >/dev/null 2>&1
 	[ -n "${purge+x}" ] && rm -rf "${maildir:?}/${fulladdr:?}"
