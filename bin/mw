@@ -757,7 +757,7 @@ EOF
 reorder() {
 	tempfile="$(mktemp "${TMPDIR:-/tmp}/mw.XXXXXX")" || exit 1
 	echo "# Carefully reorder these accounts with the desired numbers in the first column.
-# DO NOT reorder rows or rename the accounts in the second column." >"$tempfile"
+# DO NOT reorder rows or rename the accounts in the second column." >"$tempfile" || return 1
 	# Extract the number and the account name from the generated macro. Anchor
 	# on the macro's iN token and on "source", not on the last " i" in the line
 	# (the description also contains an address that may start with "i").
@@ -768,40 +768,43 @@ reorder() {
 		tempfile=""
 		return 1
 	fi
-	printf '%s\n' "$acclist" >>"$tempfile"
+	printf '%s\n' "$acclist" >>"$tempfile" || return 1
 	${EDITOR:-vim} "$tempfile" || exit 1
-	rewrite "$tempfile" sed -e 's/#.*//' -e '/^[[:space:]]*$/d'
-	while read -r num name; do
-		case "$num" in
-		[1-9]) ;;
-		*)
-			echo "Account numbers must be a single digit from 1 to 9." >&2
-			rm -f "$tempfile"
-			tempfile=""
-			return 1
-			;;
-		esac
-		[ -n "$name" ] || {
-			echo "Each line must contain a number and an account name." >&2
-			rm -f "$tempfile"
-			tempfile=""
-			return 1
+	# Validate against the current macros before replacing any content.
+	# rewrite stages all output and preserves symlinked configurations.
+	if ! rewrite "$muttrc" awk -v a="$accdir" '
+		BEGIN { prefix = "source " a "/" }
+		FILENAME == ARGV[1] {
+			if (/^[[:space:]]*(#|$)/) next
+			if (NF != 2 || $1 !~ /^[1-9]$/ || $1 in accounts || $2 in names)
+				exit 1
+			accounts[$1] = $2
+			names[$2] = 1
+			next
 		}
-	done <"$tempfile"
-	default="$(sort -n "$tempfile" | head -n 1)"
-	default="${default#* }"
-	if [ -z "$default" ]; then
-		echo "No accounts are configured; nothing to reorder." >&2
-		rm -f "$tempfile"
-		tempfile=""
+		index($0, prefix) == 1 { next }
+		/^macro [^ ]* i[0-9] / && index($0, prefix) {
+			name = substr($0, index($0, prefix) + length(prefix))
+			if (!sub(/\.muttrc<enter>.*/, "", name)) exit 1
+			if (!(name in names)) exit 1
+			delete names[name]
+			count++
+			next
+		}
+		{ print }
+		END {
+			if (!count) exit 1
+			for (name in names) exit 1
+			for (i = 1; i <= 9; i++) {
+				if (!(i in accounts)) continue
+				if (!started++) print prefix accounts[i] ".muttrc"
+				print "macro index,pager i"i" '\''<sync-mailbox><enter-command>source "a"/"accounts[i]".muttrc<enter><change-folder>!<enter>;<check-stats>'\'' \"switch to "accounts[i]"\""
+			}
+		}
+	' "$tempfile"; then
+		echo "Could not save shortcuts. Keep each account once and use unique digits 1-9." >&2
 		return 1
 	fi
-	[ -f "$muttrc" ] && rewrite "$muttrc" awk -v p="source $accdir/" 'index($0, p) == 0'
-	awk -v a="$accdir" -v d="$default" ' BEGIN { print "source "a"/"d".muttrc" }
-		{
-		print "macro index,pager i"$1" '\''<sync-mailbox><enter-command>source "a"/"$2".muttrc<enter><change-folder>!<enter>;<check-stats>'\'' \"switch to "$2"\""
-		}
-	' "$tempfile" >>"$muttrc"
 	rm -f "$tempfile"
 	tempfile=""
 }

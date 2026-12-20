@@ -31,7 +31,8 @@ parts of `mw.1`, `README.md`, and the zsh completion.
      account muttrc and its `source`/macro lines, the imapnotify YAML, the
      cached headers/bodies, and the `pass` entry (including a `-P` prefix).
    - Reorder: parse the generated `iN` macros, edit the temp file, validate
-     numbers are 1-9, and rewrite the muttrc.
+     unique digits 1-9 and exactly the original accounts. Stage the complete
+     result through rewrite. Check invalid edits with `sh tests/reorder.sh`.
 2. For a new provider, append one CSV row to `share/domains.csv`:
    `domain,imap-host,imap-port,smtp-host,smtp-port`. Use `*.` only for a real
    wildcard; exact domains are searched before wildcards.

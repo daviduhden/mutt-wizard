@@ -169,7 +169,7 @@ mail is read with `neomutt`.
 - `mw -D your@email.com` — delete account settings without confirmation
 - `mw -t 30` — toggle automatic mailsync to every 30 minutes
 - `mw -T` — toggle mailsync without specifying minutes (default is 10)
-- `mw -r` — reorder account shortcut numbers
+- `mw -r` — reorder account shortcuts using unique digits 1-9. Keep each account exactly once.
 - `pass edit your@email.com` — revise an account's password (prepend the
   prefix given with `-P` if one was used)
 - `mailsync` — sync all configured email accounts, notify of new mail, and
