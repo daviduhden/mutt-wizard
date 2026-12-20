@@ -140,9 +140,10 @@ and can be edited by the user if needbe. Note that the mutt-wizard will also sou
 file.
 .TP
 .B Mail deletion
-mutt-wizard's delete action will delete configuration files and
-.I not
-downloaded mail for safety (and time)'s sake. If you want to delete downloaded mail, do so manually by removing it from the directory above.
+Deletion keeps local mail unless -X is specified. Configuration or password
+store failures stop cleanup before the mail purge and return a nonzero status.
+Earlier edits are retained. Retry with -D and the exact address after fixing
+the error if the account file remains.
 .TP
 .B Default settings
 The mutt-wizard has many default settings that focus on making it aesthetically pleasing and supplying more vim-like bindings. These can be found in

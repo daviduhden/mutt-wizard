@@ -208,6 +208,9 @@ mail is read with `neomutt`.
 - `-o` — configure mutt for an account, but do not keep mail offline.
 - `-p` — use POP protocol instead of IMAP (requires `mpop` installed).
 - `-X` — with `-d` or `-D`, also delete the account's local mail.
+  Cleanup failures stop deletion before the mail purge. Changes already made
+  are retained. For a partial cleanup, fix the error and retry with `mw -D`
+  and the exact address while the account file remains.
 - `-h` — show help and exit successfully.
 - `mailsync` gives visual messages of new mail by default. Set
   `MAILSYNC_MUTE=1` as an environment variable to disable them.

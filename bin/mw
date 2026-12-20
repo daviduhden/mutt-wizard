@@ -55,7 +55,7 @@ maxmes="0"
 extra=""
 
 # Do not inherit credentials or account details from the caller's environment.
-unset password passprefix realname login imap smtp iport sport proxy type protocol
+unset password passprefix purge realname login imap smtp iport sport proxy type protocol
 
 filtertmp=""
 tempfile=""
@@ -447,12 +447,21 @@ delete() {
 		fi
 	fi
 
-	[ -z "$fulladdr" ] && { echo "That is not a valid account name." >&2; return 1; }
+	validaddr "$fulladdr" || { echo "That is not a valid account name." >&2; return 1; }
+	profile="$accdir/$fulladdr.muttrc"
+	for config in "$profile" "$mbsyncrc" "$msmtprc" "$mpoprc" "$muttrc"; do
+		if [ -e "$config" ] || [ -L "$config" ]; then
+			if [ ! -f "$config" ] || [ ! -r "$config" ]; then
+				echo "Cannot read account configuration: $config" >&2
+				return 1
+			fi
+		fi
+	done
 
 	# Recover the pass prefix recorded when the account was created, so that
 	# `mw -d` also removes credentials stored under a -P prefix.
 	if [ -z "$passprefix" ] && [ -f "$accdir/$fulladdr.muttrc" ]; then
-		passprefix="$(sed -n 's/^# mw-pass-prefix: //p' "$accdir/$fulladdr.muttrc" | sed -n '1p')"
+		passprefix="$(sed -n 's/^# mw-pass-prefix: //p' "$profile")" || return 1
 	fi
 	validpassprefix "$passprefix" ||
 		{ echo "Invalid pass prefix in the account file." >&2; return 1; }
@@ -460,32 +469,66 @@ delete() {
 	delete_block "$msmtprc" msmtp || return 1
 	delete_block "$mpoprc" mpop || return 1
 
-	# The header/body cache is keyed by the address with "@" replaced by "_"
-	# (see getprofiles()), not by the raw address, so compute it here too.
-	safename="$(echo "$fulladdr" | sed 's/@/_/g')"
-	# Delete only the named profile up to its terminator or the next IMAPStore.
-	# A missing terminator must not turn into "delete the rest of the file".
-	[ -f "$mbsyncrc" ] && rewrite "$mbsyncrc" awk -v start="IMAPStore $fulladdr-remote" '
-		$0 == start { skip = 1; next }
-		skip && /^# End profile$/ { skip = 0; next }
-		skip && /^IMAPStore[[:space:]]/ { skip = 0 }
-		!skip { print }
-	'
-	rm -rf "${cachedir:?}/${safename:?}" "$accdir/$fulladdr.muttrc"
-	# Match the exact account path, so an address that is a suffix of another
-	# (foo@bar.com vs. xfoo@bar.com) is not removed.
-	[ -f "$muttrc" ] && rewrite "$muttrc" awk -v p="/$fulladdr.muttrc" 'index($0, p) == 0'
-	# If the removed account was the startup account, source the lowest
-	# remaining iN account so neomutt still starts with a complete profile.
-	if [ -f "$muttrc" ] && ! has_account_source; then
-		next="$(sed -n 's/^macro [^ ]* i\([0-9]\) .*source .*\/\([^\/]*\)\.muttrc<enter>.*/\1 \2/p' "$muttrc" 2>/dev/null | sort -n | head -n 1)"
-		next="${next#* }"
-		[ -n "$next" ] && echo "source $accdir/$next.muttrc" >>"$muttrc"
+	if [ -f "$mbsyncrc" ]; then
+		# A truncated profile must not consume the next account.
+		# shellcheck disable=SC2016
+		rewrite "$mbsyncrc" awk -v start="IMAPStore $fulladdr-remote" '
+			skip && /^# End profile$/ { skip = 0; next }
+			skip && /^IMAPStore[[:space:]]/ { exit 1 }
+			$0 == start { skip = 1; next }
+			!skip { print }
+			END { if (skip) exit 1 }
+		' || return 1
 	fi
+	if [ -f "$muttrc" ]; then
+		# Choose a fallback in the same staged edit as the removal.
+		# shellcheck disable=SC2016
+		rewrite "$muttrc" awk -v p="source $accdir/" -v target="$profile" '
+			$0 == "source " target { next }
+			/^macro / && index($0, "source " target "<enter>") { next }
+			index($0, p) == 1 { sourced = 1 }
+			/^macro [^ ]* i[1-9] / && index($0, p) {
+				num = substr($3, 2) + 0
+				path = substr($0, index($0, p))
+				if (sub(/\.muttrc<enter>.*/, ".muttrc", path) && (!lowest || num < lowest)) {
+					lowest = num
+					fallback = path
+				}
+			}
+			{ print }
+			END { if (!sourced && lowest) print fallback }
+		' || return 1
+	fi
+	rm -f "$imapnotify/$fulladdr.yaml" || return 1
+	safename="$(printf "%s" "$fulladdr" | tr @ _)" || return 1
+	rm -rf "${cachedir:?}/${safename:?}" || return 1
 
-	rm -f "$imapnotify/$fulladdr.yaml"
-	pass rm -f "$passprefix$fulladdr" >/dev/null 2>&1
-	[ -n "${purge+x}" ] && rm -rf "${maildir:?}/${fulladdr:?}"
+	# Keep the account file and its pass prefix available for a retry.
+	entry="${PASSWORD_STORE_DIR:-$HOME/.password-store}/$passprefix$fulladdr.gpg"
+	if [ -e "$entry" ] || [ -L "$entry" ]; then
+		if ! pass rm -f "$passprefix$fulladdr" >/dev/null 2>&1; then
+			echo "Could not remove the password entry." >&2
+			return 1
+		fi
+	else
+		# pass may prune empty prefix directories after a prior removal.
+		parent="${entry%/*}"
+		while [ "$parent" != "${PASSWORD_STORE_DIR:-$HOME/.password-store}" ] &&
+			[ ! -e "$parent" ] && [ ! -L "$parent" ]; do
+			case "$parent" in
+			*/*) parent="${parent%/*}" ;;
+			*) break ;;
+			esac
+		done
+		if [ ! -d "$parent" ] || [ ! -x "$parent" ]; then
+			echo "Cannot verify the password store directory." >&2
+			return 1
+		fi
+	fi
+	rm -f "$profile" || return 1
+	if [ -n "${purge+x}" ]; then
+		rm -rf "${maildir:?}/${fulladdr:?}" || return 1
+	fi
 	return 0
 }
 
@@ -920,7 +963,7 @@ while getopts "rfpXlhodTYD:y:i:I:s:S:u:a:n:P:x:m:t:R:" o; do case "${o}" in
 case "$action" in
 list) list ;;
 add) checkbasics && askinfo && getboxes && getprofiles && finalize ;;
-delete) delete ;;
+delete) delete || { echo "Account removal incomplete. Check the configuration before retrying." >&2; exit 1; } ;;
 sync)
 	echo "\`mw -y\` and \`mw -Y\` are now deprecated and will be removed in a future update. Please switch to using \`mailsync\`." >&2
 	if [ -n "$fulladdr" ]; then

@@ -37,6 +37,8 @@ authentication probes, temporary credential files, or generated file modes.
    the `EXIT` trap. Escape `\` and `"` in the credential.
 4. Store the pass prefix with the account (`# mw-pass-prefix:`) so deletion
    removes the correct entry. `-P` must not force the `add` action.
+   Keep the profile until configuration and credential cleanup succeed.
+   Check failure handling in `tests/delete-failure.sh` with dummy data only.
 5. Respect `umask 077`. The account cache, curl config, and attachment cache
    must not be world-readable.
 6. Under cron there is no terminal for a passphrase. Probe an actual `pass`
