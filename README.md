@@ -30,6 +30,11 @@ mutt-wizard runs on Linux, macOS, and OpenBSD. All of its scripts are POSIX
 `sh` and use no GNU-specific utilities, so no Bash or GNU coreutils are
 required.
 
+Concurrent `mailsync` runs use a hard link in
+`$XDG_CACHE_HOME/mutt-wizard` (default `~/.cache/mutt-wizard`). After
+an abrupt shutdown, verify that no sync is active before removing a
+stale `mailsync.pid` or the legacy `mailsync.lock` directory.
+
 ### Dependencies
 
 - **neomutt** — the email client. (On Gentoo GNU/Linux, the `sasl` use flag

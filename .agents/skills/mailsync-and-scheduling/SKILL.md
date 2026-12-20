@@ -23,6 +23,9 @@ crontab line, `~/.config/mutt/.mailsynclastrun`, notification code,
 
 ## Procedure
 
+Publish the completed owner record by hard link. Never clear another
+process lock on a failed acquisition. Use `sh tests/lock.sh` in isolation.
+
 1. Preserve the split between sync status and presentation:
    - `syncandnotify` returns 1 only when `mbsync`/`mpop` fails;
    - missing tty, absent `notify-send`, a D-Bus failure, or `MAILSYNC_MUTE`

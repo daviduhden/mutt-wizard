@@ -34,6 +34,10 @@ only sync the
 .B account@example.org
 account.
 .SH CONFIGURATION
+Concurrent runs use a hard link in the mutt-wizard cache directory.
+After an abrupt shutdown, verify that no sync is active before removing
+a stale mailsync.pid or a legacy mailsync.lock directory.
+.PP
 While
 .B
 mailsync

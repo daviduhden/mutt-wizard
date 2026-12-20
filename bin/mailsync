@@ -47,20 +47,27 @@ export PATH
 # external mbsync/mpop processes; this lock also prevents two mailsync runs
 # from overlapping in the notification/notmuch phase.
 lockbase="${XDG_CACHE_HOME:-$HOME/.cache}/mutt-wizard"
-lockdir="$lockbase/mailsync.lock"
-mkdir -p "$lockbase" 2>/dev/null || exit 1
-if ! mkdir "$lockdir" 2>/dev/null; then
-	lockpid="$(sed -n '1p' "$lockdir/pid" 2>/dev/null)"
-	if [ -n "$lockpid" ] && kill -0 "$lockpid" 2>/dev/null; then
-		echo "mailsync is already running." >&2
-		exit
+lockfile="$lockbase/mailsync.pid"
+mkdir -p "$lockbase" || exit 1
+# Publish a fully initialized file in one operation. Only this process
+# may remove it. A missing or unreadable PID never proves abandonment.
+locktmp=$(mktemp "$lockbase/.mailsync.XXXXXXXX") || exit 1
+release_lock() {
+	trap '' HUP INT TERM
+	if cmp -s "$locktmp" "$lockfile"; then
+		rm -f "$lockfile"
 	fi
-	rm -rf "$lockdir" 2>/dev/null
-	mkdir "$lockdir" 2>/dev/null || { echo "Could not acquire the mailsync lock." >&2; exit 1; }
+	rm -f "$locktmp"
+}
+trap 'rm -f "$locktmp"' EXIT
+trap 'exit 1' HUP INT TERM
+printf '%s %s\n' "$$" "${locktmp##*/}" >"$locktmp" || exit 1
+trap release_lock EXIT
+if [ -d "$lockbase/mailsync.lock" ] || [ -d "$lockfile" ] ||
+	! ln "$locktmp" "$lockfile" 2>/dev/null; then
+	echo "mailsync lock unavailable. Check running processes and $lockbase." >&2
+	exit 1
 fi
-printf '%s\n' "$$" >"$lockdir/pid"
-trap 'rm -rf "$lockdir"' EXIT
-trap 'rm -rf "$lockdir"; exit 1' HUP INT TERM
 
 # Run only if not already running in other instance. Restrict the match to
 # this user so that another user's mbsync on a shared machine does not block
